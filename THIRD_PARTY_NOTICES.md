@@ -1,33 +1,29 @@
 # Third-party notices
 
-The release zip and `cache setup` include Garnet. Nothing else gets downloaded.
+`cache setup` downloads these, all built by this repo's own workflows. The release zip includes them.
 
-## Garnet
+## Redis
 
-https://github.com/microsoft/garnet
+https://github.com/redis/redis
 
-```
-MIT License
+- Redis 6.0.20 is under the 3-clause BSD license. Its `COPYING` file is inside the zip.
+- Redis 7.4.12 is dual-licensed under RSALv2 and SSPLv1, and we distribute it under RSALv2. Its `LICENSE.txt` is inside the zip.
+  - It's unmodified, built from the official tarball at https://download.redis.io/releases/.
+  - RSALv2 lets you use it, including in your company. What it forbids is selling Redis itself as a hosted service.
 
-Copyright (c) Microsoft Corporation.
+## MSYS2 runtime (msys-2.0.dll)
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+https://github.com/msys2/msys2-runtime, GPL-3.0-or-later.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+- It's built from https://github.com/msys2/MSYS2-packages (msys2-runtime) with one change: `__OPEN_MAX` in `winsup/cygwin/include/cygwin/limits.h` goes from 3200 to 81920.
+- The full source is the MSYS2-packages recipe plus that one line, which you can see in `.github/workflows/build-msys-runtime.yml`.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE
-```
+## OpenSSL and the GCC runtime
 
-The failover test (`tests/failover`, not shipped as a binary) pulls StackExchange.Redis from NuGet when you build it. MIT, https://github.com/StackExchange/StackExchange.Redis
+`msys-ssl`, `msys-crypto` and `msys-gcc_s-seh-1.dll` come straight from MSYS2's packages.
+- OpenSSL is under Apache-2.0.
+- The GCC runtime is under GPL-3.0 with the GCC Runtime Library Exception.
+
+## Tests only
+
+StackExchange.Redis (MIT) is pulled from NuGet when you build `tests/failover`. Nothing from it ships.
