@@ -65,7 +65,11 @@ async Task Serve(TcpClient c, bool tls)
         // redis is down (failover --down, or it crashed). the client finds out the same way it would on Azure
         await up.ConnectAsync(IPAddress.Loopback, opt.Upstream);
     }
-    catch { return; }
+    catch (Exception e)
+    {
+        Log.Write($"dropped a connection before it started: {e.GetType().Name}: {e.Message}{(e.InnerException is null ? "" : " / " + e.InnerException.Message)}");
+        return;
+    }
 
     var conn = new Conn();
     using var done = new CancellationTokenSource();
