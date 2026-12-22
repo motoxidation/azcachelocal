@@ -1,58 +1,75 @@
 {
   "azure-cache": {
-    "about": "Azure Cache for Redis, Basic/Standard/Premium",
+    "about": "Azure Cache for Redis, Basic/Standard/Premium (Redis 6.0)",
+    "redis": "6.0.20",
     "tlsPort": 6380,
     "plainPort": 6379,
     "auth": true,
-    "databases": 16,
+    "accessKeys": true,
     "maintenanceEvents": true,
-    "blocked": ["config", "save", "bgsave", "debug", "replicaof", "slaveof", "migrate", "acl"],
+    "reservedPct": 10,
+    "fragmentationReservedPct": 10,
+    "maxmemorySamples": 3,
+    "blocked": ["ACL", "BGREWRITEAOF", "BGSAVE", "CONFIG", "DEBUG", "MIGRATE", "PSYNC", "REPLICAOF", "REPLCONF", "SAVE", "SHUTDOWN", "SLAVEOF", "SYNC"],
+    "policies": {
+      "owner": "+@all allkeys",
+      "contributor": "+@all -@dangerous +cluster|info +cluster|nodes +cluster|slots allkeys",
+      "reader": "+@read +@connection +cluster|info +cluster|nodes +cluster|slots allkeys"
+    },
     "defaultSize": "C1",
     "sizes": {
-      "C0": { "memory": "250m", "clients": 256 },
-      "C1": { "memory": "1g", "clients": 1000 },
-      "C2": { "memory": "2560m", "clients": 2000 },
-      "C3": { "memory": "6g", "clients": 5000 },
-      "C4": { "memory": "13g", "clients": 10000 },
-      "C5": { "memory": "26g", "clients": 15000 },
-      "C6": { "memory": "53g", "clients": 20000 },
-      "P1": { "memory": "6g", "clients": 7500 },
-      "P2": { "memory": "13g", "clients": 15000 },
-      "P3": { "memory": "26g", "clients": 30000 },
-      "P4": { "memory": "53g", "clients": 40000 },
-      "P5": { "memory": "120g", "clients": 40000 }
+      "C0": { "memory": "250mb", "clients": 256, "databases": 16 },
+      "C1": { "memory": "1gb", "clients": 1000, "databases": 16 },
+      "C2": { "memory": "2560mb", "clients": 2000, "databases": 16 },
+      "C3": { "memory": "6gb", "clients": 5000, "databases": 16 },
+      "C4": { "memory": "13gb", "clients": 10000, "databases": 32 },
+      "C5": { "memory": "26gb", "clients": 15000, "databases": 48 },
+      "C6": { "memory": "53gb", "clients": 20000, "databases": 64 },
+      "P1": { "memory": "6gb", "clients": 7500, "databases": 16 },
+      "P2": { "memory": "13gb", "clients": 15000, "databases": 32 },
+      "P3": { "memory": "26gb", "clients": 30000, "databases": 48 },
+      "P4": { "memory": "53gb", "clients": 40000, "databases": 64 },
+      "P5": { "memory": "120gb", "clients": 40000, "databases": 64 }
     }
   },
   "azure-managed": {
-    "about": "Azure Managed Redis, Enterprise cluster policy (one endpoint)",
+    "about": "Azure Managed Redis, Enterprise cluster policy (Redis 7.4)",
+    "redis": "7.4.12",
     "tlsPort": 10000,
-    "plainPort": 10000,
     "auth": true,
-    "databases": 1,
+    "accessKeys": false,
     "maintenanceEvents": false,
-    "blocked": ["config", "save", "bgsave", "debug", "replicaof", "slaveof", "migrate", "acl"],
+    "reservedPct": 20,
+    "fragmentationReservedPct": 0,
+    "blocked": ["BGREWRITEAOF", "BGSAVE", "CLUSTER", "MODULE", "MOVE", "PSYNC", "REPLICAOF", "REPLCONF", "SAVE", "SHUTDOWN", "SELECT", "SYNC"],
+    "policies": {
+      "owner": "+@all ~* &*"
+    },
     "defaultSize": "B1",
     "sizes": {
-      "B0": { "memory": "500m" },
-      "B1": { "memory": "1g" },
-      "B3": { "memory": "3g" },
-      "B5": { "memory": "6g" },
-      "B10": { "memory": "12g" },
-      "B20": { "memory": "24g" }
+      "B0": { "memory": "512mb", "clients": 15000, "databases": 1 },
+      "B1": { "memory": "1gb", "clients": 15000, "databases": 1 },
+      "B3": { "memory": "3gb", "clients": 15000, "databases": 1 },
+      "B5": { "memory": "6gb", "clients": 15000, "databases": 1 },
+      "B10": { "memory": "12gb", "clients": 30000, "databases": 1 },
+      "B20": { "memory": "24gb", "clients": 75000, "databases": 1 }
     }
   },
   "plain": {
-    "about": "Plain Redis-ish, no TLS, no password, nothing blocked",
-    "tlsPort": 6380,
+    "about": "Plain Redis 7.4, no TLS, no password, nothing blocked",
+    "redis": "7.4.12",
     "plainPort": 6379,
     "tls": false,
     "auth": false,
-    "databases": 16,
+    "accessKeys": true,
     "maintenanceEvents": false,
+    "reservedPct": 0,
+    "fragmentationReservedPct": 0,
     "blocked": [],
+    "policies": {},
     "defaultSize": "local",
     "sizes": {
-      "local": { "memory": "1g" }
+      "local": { "memory": "1gb", "clients": 10000, "databases": 16 }
     }
   }
 }

@@ -3,5 +3,5 @@ data/
 downloads/
 dist/
 .env
-tests/**/bin/
-tests/**/obj/
+**/bin/
+**/obj/

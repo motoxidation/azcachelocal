@@ -1,5 +1,5 @@
-# Bare-bones RESP client so we don't have to ship redis-cli.
-# There's no official redis-cli for Windows anyway, and I'm not adding a Node dependency to send PING.
+# Bare-bones RESP client for the scripts' own housekeeping. redis-cli is for humans,
+# spawning it fifty times a failover to send one command each is not.
 
 function Connect-Resp {
     param([string]$HostName = '127.0.0.1', [int]$Port, [bool]$Tls, [string]$Thumbprint, [string]$User, [string]$Password, [int]$TimeoutMs = 5000)
@@ -55,6 +55,17 @@ function Read-RespLine($c) {
     $sb.ToString()
 }
 
+function Read-Resp-Bulk($c, [int]$n) {
+    $buf = New-Object byte[] ($n + 2)
+    $got = 0
+    while ($got -lt $buf.Length) {
+        $r = $c.Reader.Read($buf, $got, $buf.Length - $got)
+        if ($r -le 0) { throw 'connection closed by server' }
+        $got += $r
+    }
+    [Text.Encoding]::UTF8.GetString($buf, 0, $n)
+}
+
 function Read-Resp($c) {
     $line = Read-RespLine $c
     $rest = $line.Substring(1)
@@ -74,7 +85,21 @@ function Read-Resp($c) {
             }
             return [Text.Encoding]::UTF8.GetString($buf, 0, $n)
         }
-        '*' {
+        # RESP3, for when someone sends HELLO 3
+        '_' { return $null }
+        '#' { return $rest -eq 't' }
+        ',' { return [double]$rest }
+        '(' { return $rest }
+        '=' { $c2 = Read-Resp-Bulk $c ([int]$rest); return $c2.Substring([Math]::Min(4, $c2.Length)) }
+        '!' { return [pscustomobject]@{ RespError = (Read-Resp-Bulk $c ([int]$rest)) } }
+        { $_ -in '%', '|' } {
+            $n = [int]$rest
+            $items = New-Object Collections.ArrayList
+            for ($i = 0; $i -lt 2 * $n; $i++) { $null = $items.Add((Read-Resp $c)) }
+            if ($line[0] -eq '|') { return Read-Resp $c }
+            return , $items.ToArray()
+        }
+        { $_ -in '*', '~', '>' } {
             $n = [int]$rest
             if ($n -lt 0) { return $null }
             $items = New-Object Collections.ArrayList
@@ -90,42 +115,4 @@ function Invoke-Resp($c, [string[]]$Words, [switch]$AllowError) {
     $r = Read-Resp $c
     if (-not $AllowError -and $r -is [pscustomobject] -and $r.RespError) { throw "$($Words[0]): $($r.RespError)" }
     , $r
-}
-
-# prints a reply roughly the way redis-cli does
-function Format-Resp($r, [string]$Indent = '') {
-    if ($null -eq $r) { return '(nil)' }
-    if ($r -is [pscustomobject] -and $r.RespError) { return "(error) $($r.RespError)" }
-    if ($r -is [long]) { return "(integer) $r" }
-    if ($r -is [array]) {
-        if ($r.Count -eq 0) { return '(empty array)' }
-        $out = @()
-        for ($i = 0; $i -lt $r.Count; $i++) {
-            $p = "$Indent$($i + 1)) "
-            $out += $p + (Format-Resp $r[$i] (' ' * $p.Length)).TrimStart()
-        }
-        return $out -join "`n"
-    }
-    if ($r.Contains("`n")) { return $r }
-    "`"$r`""
-}
-
-# splits a typed line into words, honoring "double" and 'single' quotes
-function Split-CliLine([string]$Line) {
-    $words = @()
-    $cur = New-Object Text.StringBuilder
-    $quote = $null
-    $have = $false
-    foreach ($ch in $Line.ToCharArray()) {
-        if ($quote) {
-            if ($ch -eq $quote) { $quote = $null } else { $null = $cur.Append($ch) }
-        }
-        elseif ($ch -eq '"' -or $ch -eq "'") { $quote = $ch; $have = $true }
-        elseif ([char]::IsWhiteSpace($ch)) {
-            if ($have -or $cur.Length) { $words += $cur.ToString(); $null = $cur.Clear(); $have = $false }
-        }
-        else { $null = $cur.Append($ch) }
-    }
-    if ($have -or $cur.Length) { $words += $cur.ToString() }
-    , $words
 }
