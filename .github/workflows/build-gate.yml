@@ -1,0 +1,39 @@
+# Publishes azcache-gate as one native exe. No .NET install needed on anyone's machine.
+name: build-gate
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Publish
+        run: |
+          dotnet publish gate -c Release -r win-x64 -o out
+          if ($LASTEXITCODE) { exit 1 }
+          Remove-Item out\*.pdb -ErrorAction SilentlyContinue
+          Get-ChildItem out
+
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ver = ([xml](Get-Content gate\gate.csproj)).Project.PropertyGroup.Version
+          $zip = "azcache-gate-$ver-win-x64.zip"
+          Compress-Archive out\* $zip
+          (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          gh release view "gate-$ver" 2>$null
+          if ($LASTEXITCODE) {
+            gh release create "gate-$ver" $zip --latest=false --title "azcache-gate $ver" --notes "Native build of gate/ from commit $env:GITHUB_SHA."
+          } else {
+            gh release upload "gate-$ver" $zip --clobber
+          }
