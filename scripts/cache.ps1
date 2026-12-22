@@ -681,12 +681,14 @@ function Invoke-Cli {
     $words = @($Rest | Where-Object { $_ -ne '--admin' })
     $k = Get-Keys
     $a = @('-h', '127.0.0.1', '-p', $Port, '--no-auth-warning')
-    if ($UseTls) { $a += @('--tls', '--cacert', ($TlsDir -replace '\\', '/') + '/ca.pem') }
+    # relative, from data\. the msys redis-cli can't read C:/ paths
+    if ($UseTls) { $a += @('--tls', '--cacert', 'tls/ca.pem') }
     if ($admin) { $a += @('--user', $OpsUser, '--pass', $k.ops) }
     elseif ($Prof.auth -and $AccessKeys) { $a += @('-a', $k.primary) }
     elseif ($Prof.auth) { Write-Host 'Access keys are off, so this connects without auth. Use --admin, or turn keys on.' -ForegroundColor Yellow }
     if ($admin -and $Prof.blocked.Count) { Write-Host "Blocked commands are renamed to <NAME>-$($k.rename) for the ops user" -ForegroundColor DarkGray }
-    & $RedisCli @a @words
+    Push-Location $DataDir
+    try { & $RedisCli @a @words } finally { Pop-Location }
     exit $LASTEXITCODE
 }
 
