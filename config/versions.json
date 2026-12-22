@@ -1,8 +1,20 @@
 {
-  "garnet": {
-    "version": "2.2.15",
-    "file": "garnet-2.2.15-win-x64.zip",
-    "url": "https://github.com/microsoft/garnet/releases/download/v2.2.15/win-x64-based-readytorun.zip",
-    "sha256": "4edb21afc42d036b2e7feca27e982377988097428e32d0cdf300c07ca822d42a"
+  "redis": {
+    "6.0.20": {
+      "file": "redis-6.0.20-win-x64.zip",
+      "url": "https://github.com/motoxidation/azcachelocal/releases/download/redis-6.0.20/redis-6.0.20-win-x64.zip",
+      "sha256": "18f5a700366d5cb1536c89390ce06c3ccfd500fd9e3544b617c6bca40d4e7321"
+    },
+    "7.4.12": {
+      "file": "redis-7.4.12-win-x64.zip",
+      "url": "https://github.com/motoxidation/azcachelocal/releases/download/redis-7.4.12/redis-7.4.12-win-x64.zip",
+      "sha256": "d4c86420b03c603cb359fded00ff23c5357b11beb3e8756d3b7862663f7bea7a"
+    }
+  },
+  "gate": {
+    "version": "0.2.0",
+    "file": "azcache-gate-0.2.0-win-x64.zip",
+    "url": "https://github.com/motoxidation/azcachelocal/releases/download/gate-0.2.0/azcache-gate-0.2.0-win-x64.zip",
+    "sha256": "e1911bac2847bce5fd5bc82a0535d7afb3424aa377798d6efe5035280ea50bfe"
   }
 }

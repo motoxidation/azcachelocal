@@ -194,7 +194,7 @@ dotnet run --project tests\failover -- .
 dotnet run --project tests\connlimit -- . 6380 1000
 ```
 
-CI runs all of them on every push, on both Azure profiles.
+CI runs all of them on every push, on both Azure profiles. The connection test goes to 5,000 (C3) in CI. Past roughly 15,000 from one machine, Windows runs out of ephemeral ports (16,384 by default) before Redis runs out of patience. That's your client box, and it would hit the same wall talking to Azure.
 
 ## License
 
