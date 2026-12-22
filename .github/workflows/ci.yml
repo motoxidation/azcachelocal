@@ -1,0 +1,71 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+jobs:
+  smoke:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/cache@v6
+        with:
+          path: downloads
+          key: downloads-${{ hashFiles('config/versions.json') }}
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Setup and start
+        run: |
+          .\cache.cmd setup; if ($LASTEXITCODE) { exit 1 }
+          .\cache.cmd start; if ($LASTEXITCODE) { exit 1 }
+
+      - name: Smoke test
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests\smoke.ps1
+
+      - name: Failover, connections dropped
+        run: dotnet run --project tests\failover -- . 6380 0
+
+      - name: Failover, two seconds down
+        run: dotnet run --project tests\failover -- . 6380 2
+
+      - name: Other profiles start
+        run: |
+          .\cache.cmd use azure-managed; if ($LASTEXITCODE) { exit 1 }
+          .\cache.cmd cli PING | Select-String PONG; if (-not $?) { exit 1 }
+          .\cache.cmd use plain; if ($LASTEXITCODE) { exit 1 }
+          .\cache.cmd cli PING | Select-String PONG; if (-not $?) { exit 1 }
+
+      - name: Stop
+        if: always()
+        run: .\cache.cmd stop
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: smoke
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/cache@v6
+        with:
+          path: downloads
+          key: downloads-${{ hashFiles('config/versions.json') }}
+
+      - name: Build bundle
+        run: |
+          .\cache.cmd setup; if ($LASTEXITCODE) { exit 1 }
+          powershell -NoProfile -ExecutionPolicy Bypass -File tools\bundle.ps1 $env:GITHUB_REF_NAME; if ($LASTEXITCODE) { exit 1 }
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create $env:GITHUB_REF_NAME (Get-ChildItem dist\azcachelocal-*.zip).FullName --title $env:GITHUB_REF_NAME --generate-notes
