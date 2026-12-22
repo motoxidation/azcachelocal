@@ -7,7 +7,7 @@ on:
   pull_request:
 
 jobs:
-  smoke:
+  test:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
@@ -21,13 +21,23 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      - name: Setup and start
+      # test this commit's gate, not whatever's in the last release
+      - name: Build the gate
+        run: |
+          $ver = (Get-Content config\versions.json -Raw | ConvertFrom-Json).gate.version
+          dotnet publish gate -c Release -r win-x64 -o "runtime\gate\$ver"
+          if ($LASTEXITCODE) { exit 1 }
+
+      - name: Setup and start (azure-cache)
         run: |
           .\cache.cmd setup; if ($LASTEXITCODE) { exit 1 }
           .\cache.cmd start; if ($LASTEXITCODE) { exit 1 }
 
-      - name: Smoke test
+      - name: Behaves like Azure Cache for Redis
         run: powershell -NoProfile -ExecutionPolicy Bypass -File tests\smoke.ps1
+
+      - name: Entra (azure-cache)
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests\entra.ps1
 
       - name: Failover, connections dropped
         run: dotnet run --project tests\failover -- . 6380 0
@@ -35,12 +45,29 @@ jobs:
       - name: Failover, two seconds down
         run: dotnet run --project tests\failover -- . 6380 2
 
-      - name: Other profiles start
+      - name: Connection limit (C3, 5000)
+        run: |
+          .\cache.cmd use azure-cache C3; if ($LASTEXITCODE) { exit 1 }
+          dotnet run --project tests\connlimit -- . 6380 5000
+
+      - name: Azure Managed Redis
         run: |
           .\cache.cmd use azure-managed; if ($LASTEXITCODE) { exit 1 }
-          .\cache.cmd cli PING | Select-String PONG; if (-not $?) { exit 1 }
+          powershell -NoProfile -ExecutionPolicy Bypass -File tests\entra.ps1
+          if ($LASTEXITCODE) { exit 1 }
+          $r = .\cache.cmd cli --admin INFO server | Select-String 'redis_version:7.4'
+          if (-not $r) { exit 1 }
+
+      - name: Plain
+        run: |
           .\cache.cmd use plain; if ($LASTEXITCODE) { exit 1 }
           .\cache.cmd cli PING | Select-String PONG; if (-not $?) { exit 1 }
+
+      - name: Logs if it broke
+        if: failure()
+        run: |
+          Get-Content data\redis.log -Tail 40 -ErrorAction SilentlyContinue
+          Get-Content data\gate.log -Tail 40 -ErrorAction SilentlyContinue
 
       - name: Stop
         if: always()
@@ -48,24 +75,20 @@ jobs:
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: smoke
+    needs: test
     runs-on: windows-latest
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/cache@v6
-        with:
-          path: downloads
-          key: downloads-${{ hashFiles('config/versions.json') }}
-
       - name: Build bundle
         run: |
-          .\cache.cmd setup; if ($LASTEXITCODE) { exit 1 }
+          .\cache.cmd use azure-cache; if ($LASTEXITCODE) { exit 1 }
+          .\cache.cmd use azure-managed; if ($LASTEXITCODE) { exit 1 }
           powershell -NoProfile -ExecutionPolicy Bypass -File tools\bundle.ps1 $env:GITHUB_REF_NAME; if ($LASTEXITCODE) { exit 1 }
 
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create $env:GITHUB_REF_NAME (Get-ChildItem dist\azcachelocal-*.zip).FullName --title $env:GITHUB_REF_NAME --generate-notes
+        run: gh release create $env:GITHUB_REF_NAME (Get-ChildItem dist\azcachelocal-*.zip).FullName --title $env:GITHUB_REF_NAME --generate-notes --latest
