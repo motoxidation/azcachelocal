@@ -1,0 +1,53 @@
+# The MSYS2 runtime caps every process at 3200 open files, a #define nobody's touched in years.
+# Azure lets a P5 take 40,000 connections, so we build the runtime from MSYS2's own recipe
+# with that one number raised. Nothing else changes. Redis ships with this dll next to it.
+name: build-msys-runtime
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    permissions:
+      contents: write
+    steps:
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MSYS
+          update: true
+          install: base-devel git
+
+      - name: Build
+        shell: msys2 {0}
+        run: |
+          set -e
+          git clone --depth 1 https://github.com/msys2/MSYS2-packages
+          cd MSYS2-packages/msys2-runtime
+          ver=$(source ./PKGBUILD; echo $pkgver-$pkgrel)
+          echo "VER=$ver" >> $GITHUB_ENV
+          makepkg --syncdeps --noconfirm --nobuild --skippgpcheck
+          f=$(find src -path '*winsup/cygwin/include/cygwin/limits.h' | head -1)
+          grep -n '__OPEN_MAX' $f
+          grep -q '#define __OPEN_MAX 3200' $f
+          sed -i 's/#define __OPEN_MAX 3200/#define __OPEN_MAX 81920/' $f
+          grep -n '__OPEN_MAX' $f
+          makepkg --noextract --noconfirm --nocheck --skippgpcheck
+          mkdir -p ../../out
+          tar -xf $(ls msys2-runtime-[0-9]*.pkg.tar.zst | head -1) -C ../../out usr/bin/msys-2.0.dll
+          cp ../../out/usr/bin/msys-2.0.dll ../../msys-2.0.dll
+          sha256sum ../../msys-2.0.dll
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "msys2-runtime-$env:VER-openmax"
+          Compress-Archive msys-2.0.dll "msys2-runtime-$env:VER-openmax.zip"
+          gh release view $tag -R $env:GITHUB_REPOSITORY 2>$null
+          if ($LASTEXITCODE) {
+            gh release create $tag "msys2-runtime-$env:VER-openmax.zip" -R $env:GITHUB_REPOSITORY --latest=false --title "MSYS2 runtime $env:VER, OPEN_MAX 81920" --notes "msys2-runtime $env:VER built from MSYS2-packages with __OPEN_MAX raised from 3200 to 81920. That's the only change. See the build-msys-runtime workflow."
+          } else {
+            gh release upload $tag "msys2-runtime-$env:VER-openmax.zip" -R $env:GITHUB_REPOSITORY --clobber
+          }
