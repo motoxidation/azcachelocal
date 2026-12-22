@@ -97,7 +97,7 @@ jobs:
           $tag = "redis-$env:VER"
           gh release view $tag 2>$null
           if ($LASTEXITCODE) {
-            gh release create $tag "dist\redis-$env:VER-win-x64.zip" --title "Redis $env:VER for Windows" --notes "Built from the official Redis $env:VER source by this repo's build-redis workflow. See BUILD.txt inside the zip."
+            gh release create $tag "dist\redis-$env:VER-win-x64.zip" --latest=false --title "Redis $env:VER for Windows" --notes "Built from the official Redis $env:VER source by this repo's build-redis workflow. See BUILD.txt inside the zip."
           } else {
             gh release upload $tag "dist\redis-$env:VER-win-x64.zip" --clobber
           }

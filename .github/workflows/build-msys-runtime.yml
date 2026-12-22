@@ -1,6 +1,7 @@
-# The MSYS2 runtime caps every process at 3200 open files, a #define nobody's touched in years.
-# Azure lets a P5 take 40,000 connections, so we build the runtime from MSYS2's own recipe
-# with that one number raised. Nothing else changes. Redis ships with this dll next to it.
+# The MSYS2 runtime caps every process at 3200 open files and every session at 2048 sockets,
+# two #defines nobody's touched in years. Azure lets a P5 take 40,000 connections, so we build
+# the runtime from MSYS2's own recipe with those two numbers raised. Nothing else changes.
+# Redis ships with this dll next to it.
 name: build-msys-runtime
 
 on:
@@ -33,6 +34,10 @@ jobs:
           grep -q '#define __OPEN_MAX 3200' $f
           sed -i 's/#define __OPEN_MAX 3200/#define __OPEN_MAX 81920/' $f
           grep -n '__OPEN_MAX' $f
+          g=$(find src -path '*winsup/cygwin/fhandler/socket_inet.cc' | head -1)
+          grep -q '#define NUM_SOCKS       2048U' $g
+          sed -i 's/#define NUM_SOCKS       2048U/#define NUM_SOCKS       81920U/' $g
+          grep -n 'define NUM_SOCKS' $g
           makepkg --noextract --noconfirm --nocheck --skippgpcheck
           mkdir -p ../../out
           tar -xf $(ls msys2-runtime-[0-9]*.pkg.tar.zst | head -1) -C ../../out usr/bin/msys-2.0.dll
@@ -47,7 +52,7 @@ jobs:
           Compress-Archive msys-2.0.dll "msys2-runtime-$env:VER-openmax.zip"
           gh release view $tag -R $env:GITHUB_REPOSITORY 2>$null
           if ($LASTEXITCODE) {
-            gh release create $tag "msys2-runtime-$env:VER-openmax.zip" -R $env:GITHUB_REPOSITORY --latest=false --title "MSYS2 runtime $env:VER, OPEN_MAX 81920" --notes "msys2-runtime $env:VER built from MSYS2-packages with __OPEN_MAX raised from 3200 to 81920. That's the only change. See the build-msys-runtime workflow."
+            gh release create $tag "msys2-runtime-$env:VER-openmax.zip" -R $env:GITHUB_REPOSITORY --latest=false --title "MSYS2 runtime $env:VER, OPEN_MAX and NUM_SOCKS 81920" --notes "msys2-runtime $env:VER built from MSYS2-packages with __OPEN_MAX raised from 3200 to 81920 and NUM_SOCKS from 2048 to 81920. Those are the only changes. See the build-msys-runtime workflow."
           } else {
             gh release upload $tag "msys2-runtime-$env:VER-openmax.zip" -R $env:GITHUB_REPOSITORY --clobber
           }
