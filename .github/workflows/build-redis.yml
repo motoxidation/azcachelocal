@@ -28,6 +28,16 @@ jobs:
           $got = (Get-FileHash redis.tar.gz -Algorithm SHA256).Hash.ToLower()
           if ($got -ne $want) { throw "hash mismatch: got $got, expected $want" }
 
+      - name: Get our msys runtime
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = gh release list -R $env:GITHUB_REPOSITORY --limit 50 --json tagName --jq '[.[].tagName | select(startswith("msys2-runtime-"))][0]'
+          if (-not $tag) { throw 'run build-msys-runtime first' }
+          gh release download $tag -R $env:GITHUB_REPOSITORY -p '*.zip' -O runtime.zip
+          Expand-Archive runtime.zip -DestinationPath .
+          "RUNTIME_TAG=$tag" | Add-Content $env:GITHUB_ENV
+
       - uses: msys2/setup-msys2@v2
         with:
           msystem: MSYS
@@ -38,24 +48,32 @@ jobs:
         shell: msys2 {0}
         run: |
           set -e
+          # the runtime we ship has to be the same version we compile against
+          have="msys2-runtime-$(pacman -Q msys2-runtime | cut -d' ' -f2)-openmax"
+          [ "$have" = "$RUNTIME_TAG" ] || { echo "runner has $have, our runtime is $RUNTIME_TAG. rebuild the runtime"; exit 1; }
           # msys hides dladdr behind a GNU flag, redis wants it for crash reports
           sed -i 's/__GNU_VISIBLE/1/' /usr/include/dlfcn.h
           tar -xzf redis.tar.gz
           cd redis-$VER
           # the module test suite doesn't build on msys and we don't ship it anyway
           sed -i 's/all: \(.*\) module_tests$/all: \1/' src/Makefile || true
-          make BUILD_TLS=yes MALLOC=libc CFLAGS="-Wno-char-subscripts" -j$(nproc)
+          # redis on msys polls with select(). the default fd_set holds 1024 sockets and redis
+          # happily writes past the end of it on a big cache. make it as big as the runtime allows
+          make BUILD_TLS=yes MALLOC=libc CFLAGS="-Wno-char-subscripts -DFD_SETSIZE=81920" -j$(nproc)
           out=../dist/redis-$VER-win-x64
           mkdir -p $out
           cp src/redis-server.exe src/redis-cli.exe src/redis-benchmark.exe $out/
           cp COPYING $out/ 2>/dev/null || true
           cp LICENSE.txt $out/ 2>/dev/null || true
-          cp /usr/bin/msys-2.0.dll /usr/bin/msys-gcc_s-seh-1.dll $out/
+          cp /usr/bin/msys-gcc_s-seh-1.dll $out/
+          # our runtime build, same version, open file limit raised. see build-msys-runtime.yml
+          cp ../msys-2.0.dll $out/
           cp $(pacman -Ql libopenssl | awk '{print $2}' | grep -E '/usr/bin/msys-(crypto|ssl)-[0-9.]+\.dll$') $out/
           cat > $out/BUILD.txt <<TXT
           Redis $VER built from https://download.redis.io/releases/redis-$VER.tar.gz
           sha256 $(sha256sum ../redis.tar.gz | cut -d' ' -f1)
-          MSYS2, BUILD_TLS=yes, MALLOC=libc
+          MSYS2, BUILD_TLS=yes, MALLOC=libc, FD_SETSIZE=81920
+          msys-2.0.dll from release $RUNTIME_TAG (OPEN_MAX 81920)
           Workflow run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
           TXT
           ls -la $out
