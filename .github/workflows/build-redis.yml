@@ -1,0 +1,85 @@
+# Builds real Redis for Windows from the official source tarball, the same versions Azure runs.
+# Redis doesn't ship Windows binaries and I'm not trusting a stranger's, so we build our own.
+# Hashes come from https://github.com/redis/redis-hashes and live in config/redis-sources.json.
+name: build-redis
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Redis version, must be listed in config/redis-sources.json'
+        required: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    env:
+      VER: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Get the source and check it
+        run: |
+          $want = (Get-Content config/redis-sources.json -Raw | ConvertFrom-Json).$env:VER
+          if (-not $want) { throw "$env:VER is not in config/redis-sources.json" }
+          curl.exe -fsSL -o redis.tar.gz "https://download.redis.io/releases/redis-$env:VER.tar.gz"
+          $got = (Get-FileHash redis.tar.gz -Algorithm SHA256).Hash.ToLower()
+          if ($got -ne $want) { throw "hash mismatch: got $got, expected $want" }
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MSYS
+          update: true
+          install: gcc make pkg-config libopenssl openssl-devel zip
+
+      - name: Build
+        shell: msys2 {0}
+        run: |
+          set -e
+          # msys hides dladdr behind a GNU flag, redis wants it for crash reports
+          sed -i 's/__GNU_VISIBLE/1/' /usr/include/dlfcn.h
+          tar -xzf redis.tar.gz
+          cd redis-$VER
+          # the module test suite doesn't build on msys and we don't ship it anyway
+          sed -i 's/all: \(.*\) module_tests$/all: \1/' src/Makefile || true
+          make BUILD_TLS=yes MALLOC=libc CFLAGS="-Wno-char-subscripts" -j$(nproc)
+          out=../dist/redis-$VER-win-x64
+          mkdir -p $out
+          cp src/redis-server.exe src/redis-cli.exe src/redis-benchmark.exe $out/
+          cp COPYING $out/ 2>/dev/null || true
+          cp LICENSE.txt $out/ 2>/dev/null || true
+          cp /usr/bin/msys-2.0.dll /usr/bin/msys-gcc_s-seh-1.dll $out/
+          cp $(pacman -Ql libopenssl | awk '{print $2}' | grep -E '/usr/bin/msys-(crypto|ssl)-[0-9.]+\.dll$') $out/
+          cat > $out/BUILD.txt <<TXT
+          Redis $VER built from https://download.redis.io/releases/redis-$VER.tar.gz
+          sha256 $(sha256sum ../redis.tar.gz | cut -d' ' -f1)
+          MSYS2, BUILD_TLS=yes, MALLOC=libc
+          Workflow run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
+          TXT
+          ls -la $out
+
+      - name: Check it runs
+        run: |
+          $d = "dist\redis-$env:VER-win-x64"
+          & "$d\redis-server.exe" --version
+          $p = Start-Process "$d\redis-server.exe" -ArgumentList '--port 6399 --save "" --appendonly no' -PassThru -WindowStyle Hidden
+          Start-Sleep 2
+          $r = & "$d\redis-cli.exe" -p 6399 PING
+          Stop-Process $p -Force
+          if ($r -ne 'PONG') { throw "got '$r' instead of PONG" }
+
+      - name: Zip and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          Compress-Archive "dist\redis-$env:VER-win-x64" "dist\redis-$env:VER-win-x64.zip"
+          (Get-FileHash "dist\redis-$env:VER-win-x64.zip" -Algorithm SHA256).Hash.ToLower()
+          $tag = "redis-$env:VER"
+          gh release view $tag 2>$null
+          if ($LASTEXITCODE) {
+            gh release create $tag "dist\redis-$env:VER-win-x64.zip" --title "Redis $env:VER for Windows" --notes "Built from the official Redis $env:VER source by this repo's build-redis workflow. See BUILD.txt inside the zip."
+          } else {
+            gh release upload $tag "dist\redis-$env:VER-win-x64.zip" --clobber
+          }
