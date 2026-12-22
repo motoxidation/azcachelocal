@@ -16,6 +16,7 @@ using System.Text;
 using System.Text.Json;
 
 var opt = Options.Parse(args);
+var UpstreamSource = IPAddress.Parse("127.0.0.2");
 Log.Write($"azcache-gate {typeof(Options).Assembly.GetName().Version} upstream 127.0.0.1:{opt.Upstream}");
 var cert = opt.Cert is null ? null : LoadCert(opt.Cert, opt.Key!);
 var keys = new SigningKeys(opt.JwksCache, opt.ExtraJwks);
@@ -45,7 +46,9 @@ async Task Accept(TcpListener l, bool tls)
 async Task Serve(TcpClient c, bool tls)
 {
     using var _c = c;
-    using var up = new TcpClient();
+    // Windows hands out ephemeral ports per source address. coming from 127.0.0.2 means our side
+    // of each connection doesn't eat into the ~16k ports your app's side needs on 127.0.0.1
+    using var up = new TcpClient(new IPEndPoint(UpstreamSource, 0));
     c.NoDelay = true;
     up.NoDelay = true;
     Stream client = c.GetStream();
