@@ -1,0 +1,7 @@
+runtime/
+data/
+downloads/
+dist/
+.env
+tests/**/bin/
+tests/**/obj/

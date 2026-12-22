@@ -1,0 +1,8 @@
+{
+  "garnet": {
+    "version": "2.2.15",
+    "file": "garnet-2.2.15-win-x64.zip",
+    "url": "https://github.com/microsoft/garnet/releases/download/v2.2.15/win-x64-based-readytorun.zip",
+    "sha256": "4edb21afc42d036b2e7feca27e982377988097428e32d0cdf300c07ca822d42a"
+  }
+}
