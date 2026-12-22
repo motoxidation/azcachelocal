@@ -1,0 +1,58 @@
+{
+  "azure-cache": {
+    "about": "Azure Cache for Redis, Basic/Standard/Premium",
+    "tlsPort": 6380,
+    "plainPort": 6379,
+    "auth": true,
+    "databases": 16,
+    "maintenanceEvents": true,
+    "blocked": ["config", "save", "bgsave", "debug", "replicaof", "slaveof", "migrate", "acl"],
+    "defaultSize": "C1",
+    "sizes": {
+      "C0": { "memory": "250m", "clients": 256 },
+      "C1": { "memory": "1g", "clients": 1000 },
+      "C2": { "memory": "2560m", "clients": 2000 },
+      "C3": { "memory": "6g", "clients": 5000 },
+      "C4": { "memory": "13g", "clients": 10000 },
+      "C5": { "memory": "26g", "clients": 15000 },
+      "C6": { "memory": "53g", "clients": 20000 },
+      "P1": { "memory": "6g", "clients": 7500 },
+      "P2": { "memory": "13g", "clients": 15000 },
+      "P3": { "memory": "26g", "clients": 30000 },
+      "P4": { "memory": "53g", "clients": 40000 },
+      "P5": { "memory": "120g", "clients": 40000 }
+    }
+  },
+  "azure-managed": {
+    "about": "Azure Managed Redis, Enterprise cluster policy (one endpoint)",
+    "tlsPort": 10000,
+    "plainPort": 10000,
+    "auth": true,
+    "databases": 1,
+    "maintenanceEvents": false,
+    "blocked": ["config", "save", "bgsave", "debug", "replicaof", "slaveof", "migrate", "acl"],
+    "defaultSize": "B1",
+    "sizes": {
+      "B0": { "memory": "500m" },
+      "B1": { "memory": "1g" },
+      "B3": { "memory": "3g" },
+      "B5": { "memory": "6g" },
+      "B10": { "memory": "12g" },
+      "B20": { "memory": "24g" }
+    }
+  },
+  "plain": {
+    "about": "Plain Redis-ish, no TLS, no password, nothing blocked",
+    "tlsPort": 6380,
+    "plainPort": 6379,
+    "tls": false,
+    "auth": false,
+    "databases": 16,
+    "maintenanceEvents": false,
+    "blocked": [],
+    "defaultSize": "local",
+    "sizes": {
+      "local": { "memory": "1g" }
+    }
+  }
+}
